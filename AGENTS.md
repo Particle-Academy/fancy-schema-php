@@ -10,7 +10,6 @@ is, is in [README.md](./README.md). Notes for working ON this repo's code are in
 composer require particle-academy/fancy-schema
 ```
 
-- **Not on Packagist yet.** The command above works once it is published.
 - PHP `^8.4` with `ext-json` and `ext-mbstring`. No other dependency, and no
   framework: it works in Laravel and outside it.
 
