@@ -15,11 +15,15 @@ namespace ParticleAcademy\FancySchema;
  * and a $ref cycle that consumes no input are each a {@see SchemaException},
  * collected across the whole schema, including $defs nothing references.
  *
- * Scope is deliberately the 0.1 set approved in CC-fancy-0068: the keywords
- * Prism's ACP schema uses, and $ref only to #/$defs/<name>. The shared
- * fancy-schema corpus needs more (exclusiveMinimum, if, then, maxItems,
- * minItems, minProperties, pattern, patternProperties, propertyNames, and refs
- * that point inside a definition), so this class refuses it, and CorpusTest
+ * The one exception is a keyword starting with "x-": an annotation by
+ * convention, accepted and never enforced.
+ *
+ * Scope is deliberate: the 0.1 set approved in CC-fancy-0068 (the keywords
+ * Prism's ACP schema uses, and $ref only to #/$defs/<name>), plus anyOf,
+ * exclusiveMinimum and exclusiveMaximum in 0.2. The shared fancy-schema corpus
+ * needs more (if, then, maxItems, minItems, minProperties, pattern,
+ * patternProperties, propertyNames, and refs that point inside a definition),
+ * so this class refuses it, and CorpusTest
  * asserts that refusal. The owner chose to leave it there (q_f21e5d1f,
  * 2026-11-25): widen the scope only when a consumer needs it, through the
  * change council, adding each keyword with its evaluation, value check, ported
@@ -172,6 +176,7 @@ final class Compiler
                     break;
 
                 case 'allOf':
+                case 'anyOf':
                 case 'oneOf':
                     if (! is_array($value) || $value === []) {
                         $this->problem('invalid_keyword_value', $at, "{$key} must be a non-empty list of schemas");
@@ -199,6 +204,16 @@ final class Compiler
                     }
                     break;
 
+                case 'exclusiveMinimum':
+                case 'exclusiveMaximum':
+                    if (is_bool($value)) {
+                        $inclusive = $key === 'exclusiveMinimum' ? 'minimum' : 'maximum';
+                        $this->problem('invalid_keyword_value', $at, "{$key} must be a number; the boolean form is draft-4. Write the bound itself, e.g. {\"{$key}\": 5}, in place of \"{$inclusive}\": 5 with \"{$key}\": true; for false, drop {$key} and keep \"{$inclusive}\"");
+                    } elseif (! is_int($value) && ! is_float($value)) {
+                        $this->problem('invalid_keyword_value', $at, "{$key} must be a number");
+                    }
+                    break;
+
                 case 'minLength':
                     if (! self::nonNegativeInteger($value)) {
                         $this->problem('invalid_keyword_value', $at, 'minLength must be a non-negative integer');
@@ -206,7 +221,8 @@ final class Compiler
                     break;
 
                 default:
-                    if (! in_array($key, self::ANNOTATIONS, true)) {
+                    // "x-" exactly: anything looser would let a misspelt assertion through.
+                    if (! in_array($key, self::ANNOTATIONS, true) && ! str_starts_with($key, 'x-')) {
                         $this->problem('unsupported_keyword', $at, "\"{$key}\" is not a keyword this validator evaluates, so the schema is refused rather than half-applied");
                     }
             }
@@ -251,7 +267,7 @@ final class Compiler
 
     /**
      * Refuse a loop of subschemas applied at the SAME place in the document:
-     * $ref, allOf, oneOf and not. properties / items / additionalProperties
+     * $ref, allOf, anyOf, oneOf and not. properties / items / additionalProperties
      * step into the document, so recursion through them ends when it does.
      * Iterative, so a long chain cannot exhaust the stack.
      */
@@ -298,7 +314,7 @@ final class Compiler
         if ($node->hasRef && $node->refTarget instanceof JsonObject) {
             $out[] = $node->refTarget;
         }
-        foreach (['allOf', 'oneOf'] as $k) {
+        foreach (['allOf', 'anyOf', 'oneOf'] as $k) {
             foreach (($node->props[$k] ?? []) as $sub) {
                 if ($sub instanceof JsonObject) {
                     $out[] = $sub;

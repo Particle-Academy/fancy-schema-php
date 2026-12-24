@@ -25,6 +25,7 @@ test('a $ref cycle that consumes no input is refused at compile time', function 
     expect(refused(j('{"$defs":{"a":{"$ref":"#/$defs/b"},"b":{"allOf":[{"$ref":"#/$defs/a"}]}}}'))->reason)->toBe('ref_cycle');
     expect(refused(j('{"$defs":{"a":{"oneOf":[{"type":"string"},{"$ref":"#/$defs/a"}]}},"$ref":"#/$defs/a"}'))->reason)->toBe('ref_cycle');
     expect(refused(j('{"$defs":{"a":{"not":{"$ref":"#/$defs/a"}}},"$ref":"#/$defs/a"}'))->reason)->toBe('ref_cycle');
+    expect(refused(j('{"$defs":{"a":{"anyOf":[{"type":"string"},{"$ref":"#/$defs/a"}]}},"$ref":"#/$defs/a"}'))->reason)->toBe('ref_cycle');
 });
 
 test('recursion that steps INTO the document is not a cycle', function () {
@@ -91,6 +92,28 @@ test('an exponential oneOf blow-up stops at the evaluation budget, invalid', fun
     expect(microtime(true) - $start)->toBeLessThan(5.0);
     expect($r->valid)->toBeFalse();
     expect($r->errors[array_key_last($r->errors)]->code)->toBe('evaluation_budget_exceeded');
+});
+
+test('maxSteps counts every anyOf branch tried, exactly, and none after the first match', function () {
+    // Root + the failing branch + the matching one = 3. The third is never run.
+    $schema = j('{"anyOf":[{"type":"string"},{"type":"integer"},true]}');
+    expect(FancySchema::compile($schema, new Limits(maxSteps: 3))->validate(1)->valid)->toBeTrue();
+    $r = FancySchema::compile($schema, new Limits(maxSteps: 2))->validate(1);
+    expect($r->valid)->toBeFalse();
+    expect($r->errors[0]->code)->toBe('evaluation_budget_exceeded');
+});
+
+test('an exponential anyOf blow-up stops at the evaluation budget, invalid even where a later branch would pass', function () {
+    $x = '{"$defs":{"x":{"anyOf":[{"type":"array","items":{"$ref":"#/$defs/x"}},{"type":"array","items":{"$ref":"#/$defs/x"}}]}},';
+    $doc = json_decode(nested(40));
+    foreach (['"$ref":"#/$defs/x"}', '"anyOf":[{"$ref":"#/$defs/x"},true]}', '"not":{"$ref":"#/$defs/x"}}'] as $root) {
+        $start = microtime(true);
+        $r = FancySchema::compile(j($x.$root), new Limits(maxSteps: 20_000))->validate($doc);
+        expect(microtime(true) - $start)->toBeLessThan(5.0);
+        expect($r->valid)->toBeFalse();
+        expect($r->errors)->toHaveCount(1);
+        expect($r->errors[0]->code)->toBe('evaluation_budget_exceeded');
+    }
 });
 
 // --- hostile documents -----------------------------------------------------

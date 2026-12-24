@@ -7,8 +7,8 @@ use ParticleAcademy\FancySchema\FancySchema;
 /*
  * The in-scope cases of @particle-academy/fancy-schema's `test/validate.test.ts`,
  * ported one for one (the JS test name is in each description). Cases whose
- * keywords 0.1 does not implement (anyOf, if/then/else, maxLength, pattern,
- * exclusiveMaximum, multipleOf, minItems, uniqueItems) are NOT dropped silently:
+ * keywords this package does not implement (if/then/else, maxLength, pattern,
+ * multipleOf, minItems, uniqueItems) are NOT dropped silently:
  * FailClosedTest asserts that each of them is refused.
  *
  * The shared DATA row set is fancy-schema's prism corpus, read from a checkout
@@ -144,6 +144,59 @@ test('[js: allOf]', function () {
     expect($errors[0]->schemaPath)->toBe('#/allOf/1/minimum');
 });
 
+test('[js: anyOf] at least one, and the error says none did', function () {
+    $schema = j('{"anyOf":[{"type":"string"},{"type":"number"}]}');
+    ok($schema, 'x');
+    ok($schema, 1);
+    // Two matching is fine: that is the whole difference from oneOf.
+    ok(j('{"anyOf":[{"type":"number"},{"minimum":0}]}'), 1);
+
+    $errors = bad($schema, true);
+    expect($errors)->toHaveCount(1);
+    expect($errors[0]->toArray())->toBe([
+        'code' => 'any_of_none',
+        'keyword' => 'anyOf',
+        'instancePath' => '',
+        'schemaPath' => '#/anyOf',
+        'message' => 'matched none of the 2 alternatives',
+    ]);
+    // It points at the value that failed, not at a branch's inside.
+    $e = bad(j('{"properties":{"a":{"anyOf":[{"properties":{"b":{"type":"string"}}}]}}}'), j('{"a":{"b":1}}'))[0];
+    expect($e->instancePath)->toBe('/a');
+    expect($e->schemaPath)->toBe('#/properties/a/anyOf');
+});
+
+test('[js: exclusiveMinimum and exclusiveMaximum] the bound itself is out', function () {
+    $schema = j('{"exclusiveMinimum":0,"exclusiveMaximum":10}');
+    ok($schema, 5);
+    ok($schema, 0.5);
+    expect(bad($schema, 0)[0]->toArray())->toBe([
+        'code' => 'number_not_above_exclusive_minimum',
+        'keyword' => 'exclusiveMinimum',
+        'instancePath' => '',
+        'schemaPath' => '#/exclusiveMinimum',
+        'message' => 'not greater than 0',
+    ]);
+    expect(bad($schema, 10)[0]->toArray())->toBe([
+        'code' => 'number_not_below_exclusive_maximum',
+        'keyword' => 'exclusiveMaximum',
+        'instancePath' => '',
+        'schemaPath' => '#/exclusiveMaximum',
+        'message' => 'not less than 10',
+    ]);
+});
+
+test('an exclusive bound compares an int with a float exactly, past 2^53', function () {
+    // PHP itself casts the int to a float first, so 9007199254740993 "equals"
+    // 9007199254740992.0 and the value above the bound would be refused.
+    ok(j('{"exclusiveMinimum":9007199254740992.0}'), 9007199254740993);
+    ok(j('{"exclusiveMaximum":9007199254740993}'), 9007199254740992.0);
+    ok(j('{"exclusiveMaximum":9223372036854775808}'), PHP_INT_MAX);
+    ok(j('{"exclusiveMinimum":-9223372036854775808.0}'), PHP_INT_MIN + 1);
+    bad(j('{"exclusiveMinimum":-9223372036854775808.0}'), PHP_INT_MIN);
+    bad(j('{"exclusiveMaximum":9007199254740992.0}'), 9007199254740993);
+});
+
 test('not: rejects a value matching the subschema', function () {
     ok(j('{"not":{"type":"string"}}'), 1);
     $errors = bad(j('{"not":{"type":"string"}}'), 'x');
@@ -244,6 +297,13 @@ test('[js: unknown keywords] ANNOTATIONS are accepted; they assert nothing', fun
         "writeOnly":false,
         "type":"number"
     }'), 1);
+});
+
+test('an x- keyword is an annotation: accepted anywhere, never enforced', function () {
+    ok(j('{"x-required":["a"],"x-type":"string","x-":null}'), 1);
+    ok(j('{"$defs":{"a":{"x-note":[{"pattern":"^a$"}]}},"properties":{"b":{"items":{"x-n":1}}}}'), j('{"b":[1]}'));
+    // Its siblings are still enforced.
+    bad(j('{"x-note":"n","type":"string"}'), 1);
 });
 
 test('an associative PHP array is an object and a list is an array', function () {

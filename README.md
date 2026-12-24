@@ -29,14 +29,19 @@ if (! $result->valid) {
 > installs and uses this package is in [AGENTS.md](https://github.com/Particle-Academy/fancy-schema-php/blob/main/AGENTS.md).
 <!-- fancy-agents-note:end -->
 
-## What it supports (0.1)
+## What it supports (0.2)
 
 `$ref` to `#/$defs/<name>` (including recursion) · `type` (single or a list,
 with `integer` distinct from `number`) · `properties` · `required` ·
-`additionalProperties` · `items` · `allOf` · `oneOf` · `not` · `const` · `enum` ·
-`minimum` · `maximum` · `minLength` · boolean schemas. Annotations (`$schema`,
+`additionalProperties` · `items` · `allOf` · `anyOf` · `oneOf` · `not` · `const` ·
+`enum` · `minimum` · `maximum` · `exclusiveMinimum` · `exclusiveMaximum` ·
+`minLength` · boolean schemas. Annotations (`$schema`,
 `$id` at the root, `$comment`, `title`, `description`, `default`, `examples`,
 `deprecated`, `readOnly`, `writeOnly`) are accepted and assert nothing.
+
+**A keyword starting with `x-` is never enforced.** It is accepted as an
+annotation, so your own metadata can sit in a schema, and it has no effect on
+any verdict: `"x-maxLength": 5` limits nothing.
 
 Further keywords are added when a consumer needs them, each with conformance
 cases shared with the JS package.
@@ -49,12 +54,12 @@ judged:
 
 | Refused | `reason` |
 |---|---|
-| Any keyword not listed above, anywhere in the schema (`pattern`, `anyOf`, `format`, a typo, `x-vendor`...) | `unsupported_keyword` |
+| Any keyword not listed above, anywhere in the schema (`pattern`, `format`, a typo...), unless it starts with `x-` | `unsupported_keyword` |
 | A `$ref` that is not `#/$defs/<name>` (remote, `#`, a deeper pointer, an anchor, percent-encoded) | `unsupported_ref` |
 | A `$ref` naming no entry in the root `$defs`, even one no document would reach | `unresolvable_ref` |
-| A `$ref` / `allOf` / `oneOf` / `not` loop that consumes none of the document | `ref_cycle` |
+| A `$ref` / `allOf` / `anyOf` / `oneOf` / `not` loop that consumes none of the document | `ref_cycle` |
 | `$schema` naming any dialect but 2020-12 | `unsupported_dialect` |
-| A malformed keyword value (`"type": "float"`, `"minLength": -1`, `"items": [...]`) | `invalid_keyword_value` |
+| A malformed keyword value (`"type": "float"`, `"minLength": -1`, `"items": [...]`, `"anyOf": []`, the draft-4 `"exclusiveMinimum": true`) | `invalid_keyword_value` |
 | Over a limit | `schema_too_large`, `schema_too_deep` |
 | NaN, Infinity, invalid UTF-8, a PHP object | `not_json_value` |
 | Not JSON (`compileJson`) | `invalid_json` |
@@ -70,7 +75,8 @@ Every `ValidationError` carries the JS shape (`instancePath`, `schemaPath`,
 
 `type_mismatch` · `required_missing` · `additional_property` · `enum_mismatch` ·
 `const_mismatch` · `string_too_short` · `number_below_minimum` ·
-`number_above_maximum` · `one_of_none` · `one_of_many` · `not_matched` ·
+`number_above_maximum` · `number_not_above_exclusive_minimum` ·
+`number_not_below_exclusive_maximum` · `any_of_none` · `one_of_none` · `one_of_many` · `not_matched` ·
 `false_schema` · and, for limits and input: `document_too_deep` ·
 `document_too_large` · `max_depth_exceeded` · `evaluation_budget_exceeded` ·
 `not_json_value` · `invalid_json`.
@@ -98,12 +104,20 @@ $schema = FancySchema::compile($decoded, new Limits(maxDocumentDepth: 128));
 
 ## Parity with the JS package
 
-On the keywords both implement, the two gave the same verdict and the same
+On the 0.1 keywords, the two gave the same verdict and the same
 first error on 40,000 generated schema-and-document pairs, measured once
 before 0.1 (that check is not in CI). The JS package's in-scope tests are ported
-case for case. fancy-schema's shared conformance corpus is read from a
-fancy-schema checkout by this package's suite, never copied. That corpus uses
-keywords outside 0.1, so 0.1 refuses it; the suite asserts the exact list.
+case for case. The keywords added in 0.2 have shared cases, with answers written
+by hand from the specification, that both suites run.
+
+The two differ in two ways. The JS package has no compile step, so it does not
+refuse a malformed or unknown keyword. And JavaScript rounds integers past 2^53,
+so there the JS package can call a value equal to an exclusive bound it is above
+or below; this one compares exactly, up to `PHP_INT_MAX`.
+
+The shared fixtures are read from a fancy-schema checkout by this package's
+suite, never copied. Its larger corpus uses keywords this package does not
+support, so it is refused; the suite asserts the exact list.
 
 ## Licence
 

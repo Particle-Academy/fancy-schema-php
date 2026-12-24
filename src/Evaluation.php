@@ -20,7 +20,7 @@ final class Evaluation
 
     private int $steps = 0;
 
-    /** Above zero while a oneOf / not branch is being probed: the first error ends the probe. */
+    /** Above zero while an anyOf / oneOf / not branch is being probed: the first error ends the probe. */
     private int $probing = 0;
 
     public function __construct(private readonly Limits $limits) {}
@@ -125,6 +125,12 @@ final class Evaluation
             if (array_key_exists('maximum', $s) && $value > $s['maximum']) {
                 $this->error('number_above_maximum', 'maximum', $ip, $sp.'/maximum', 'greater than '.self::num($s['maximum']));
             }
+            if (array_key_exists('exclusiveMinimum', $s) && self::compare($value, $s['exclusiveMinimum']) <= 0) {
+                $this->error('number_not_above_exclusive_minimum', 'exclusiveMinimum', $ip, $sp.'/exclusiveMinimum', 'not greater than '.self::num($s['exclusiveMinimum']));
+            }
+            if (array_key_exists('exclusiveMaximum', $s) && self::compare($value, $s['exclusiveMaximum']) >= 0) {
+                $this->error('number_not_below_exclusive_maximum', 'exclusiveMaximum', $ip, $sp.'/exclusiveMaximum', 'not less than '.self::num($s['exclusiveMaximum']));
+            }
         }
 
         if ($kind === 'array' && array_key_exists('items', $s)) {
@@ -177,6 +183,21 @@ final class Evaluation
         if (array_key_exists('allOf', $s)) {
             foreach ($s['allOf'] as $i => $sub) {
                 $this->node($sub, $value, $ip, $sp.'/allOf/'.$i, $depth + 1);
+            }
+        }
+
+        if (array_key_exists('anyOf', $s)) {
+            $any = false;
+            foreach ($s['anyOf'] as $sub) {
+                // The first match settles it. A branch that runs out of budget
+                // ends the whole evaluation; it never counts as "did not match".
+                if ($this->passes($sub, $value, $depth)) {
+                    $any = true;
+                    break;
+                }
+            }
+            if (! $any) {
+                $this->error('any_of_none', 'anyOf', $ip, $sp.'/anyOf', 'matched none of the '.count($s['anyOf']).' alternatives');
             }
         }
 
@@ -267,6 +288,31 @@ final class Evaluation
         }
 
         return $a === $b;
+    }
+
+    /**
+     * -1, 0 or 1, exact for an int against a float. PHP's own operators cast
+     * the int to a float first, which past 2^53 calls two different numbers
+     * equal, and an exclusive bound turns on exactly that.
+     */
+    private static function compare(int|float $a, int|float $b): int
+    {
+        if (is_int($a) === is_int($b)) {
+            return $a <=> $b;
+        }
+        if (is_float($a)) {
+            return -self::compare($b, $a);
+        }
+        // 2^63 is exact as a float; at or past it, no int can reach $b.
+        if ($b >= 9223372036854775808.0) {
+            return -1;
+        }
+        if ($b < -9223372036854775808.0) {
+            return 1;
+        }
+        $whole = (int) $b; // in range, so this only drops the fraction
+
+        return $a <=> $whole ?: 0.0 <=> $b - (float) $whole;
     }
 
     private static function num(int|float $n): string

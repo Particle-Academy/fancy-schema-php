@@ -13,16 +13,13 @@ use ParticleAcademy\FancySchema\SchemaException;
  * schema pointer that caused it.
  */
 
-dataset('keywords outside 0.1', [
-    // Assertions the JS package implements and 0.1 does not.
-    'anyOf' => ['{"anyOf":[{"type":"string"}]}', '/anyOf'],
+dataset('unsupported keywords', [
+    // Assertions the JS package implements and this one does not.
     'if' => ['{"if":{"type":"string"}}', '/if'],
     'then' => ['{"then":{"type":"string"}}', '/then'],
     'else' => ['{"else":{"type":"string"}}', '/else'],
     'maxLength' => ['{"maxLength":3}', '/maxLength'],
     'pattern' => ['{"pattern":"^a$"}', '/pattern'],
-    'exclusiveMinimum' => ['{"exclusiveMinimum":1}', '/exclusiveMinimum'],
-    'exclusiveMaximum' => ['{"exclusiveMaximum":1}', '/exclusiveMaximum'],
     'multipleOf' => ['{"multipleOf":2}', '/multipleOf'],
     'minItems' => ['{"minItems":1}', '/minItems'],
     'maxItems' => ['{"maxItems":1}', '/maxItems'],
@@ -50,14 +47,49 @@ dataset('keywords outside 0.1', [
     'additionalItems' => ['{"additionalItems":false}', '/additionalItems'],
     // And words nobody has defined at all.
     'a typo' => ['{"requird":["a"]}', '/requird'],
-    'a vendor keyword' => ['{"x-nullable":true}', '/x-nullable'],
+    'a misspelt bound' => ['{"exclusiveMinimun":1}', '/exclusiveMinimun'],
+    'a misspelt anyOf' => ['{"anyof":[{}]}', '/anyof'],
+    // Only the exact, lower-case, leading "x-" makes an annotation.
+    'an upper-case X-' => ['{"X-nullable":true}', '/X-nullable'],
+    'x without the hyphen' => ['{"xnullable":true}', '/xnullable'],
+    'x_ for x-' => ['{"x_nullable":true}', '/x_nullable'],
+    'x- not at the start' => ['{"my-x-nullable":true}', '/my-x-nullable'],
 ]);
 
-test('a keyword 0.1 does not implement is refused, never ignored', function (string $schema, string $pointer) {
+test('a keyword this package does not implement is refused, never ignored', function (string $schema, string $pointer) {
     $e = refused(j($schema));
     expect($e->reason)->toBe('unsupported_keyword');
     expect($e->pointer)->toBe('#'.$pointer);
-})->with('keywords outside 0.1');
+})->with('unsupported keywords');
+
+test('an x- annotation does not cover for the misspelt keyword beside it', function () {
+    $e = refused(j('{"x-note":"n","exclusiveMinimun":5}'));
+    expect($e->problems)->toHaveCount(1);
+    expect($e->reason)->toBe('unsupported_keyword');
+    expect($e->pointer)->toBe('#/exclusiveMinimun');
+});
+
+test('an x- value is still a JSON value inside the schema limits', function () {
+    expect(refused((object) ['x-note' => NAN])->reason)->toBe('not_json_value');
+    expect(refused((object) ['x-note' => range(1, 60_000)])->reason)->toBe('schema_too_large');
+});
+
+dataset('draft-4 booleans', [
+    ['exclusiveMinimum', 'minimum', true],
+    ['exclusiveMinimum', 'minimum', false],
+    ['exclusiveMaximum', 'maximum', true],
+    ['exclusiveMaximum', 'maximum', false],
+]);
+
+test('the draft-4 boolean form is refused, and the message names the numeric form', function (string $keyword, string $inclusive, bool $value) {
+    $e = refused((object) [$inclusive => 5, $keyword => $value]);
+    expect($e->reason)->toBe('invalid_keyword_value');
+    expect($e->pointer)->toBe('#/'.$keyword);
+    expect($e->problems[0]['message'])
+        ->toContain('draft-4')
+        ->toContain('{"'.$keyword.'": 5}')
+        ->toContain('"'.$inclusive.'"');
+})->with('draft-4 booleans');
 
 test('the refusal reaches validate() too; a document is never judged by a schema that was refused', function () {
     expect(fn () => FancySchema::validate(j('{"pattern":"^a$"}'), 'b'))->toThrow(SchemaException::class);
@@ -73,7 +105,8 @@ test('an unknown keyword under not would INVERT, so it is refused there too', fu
 test('an unknown keyword is refused wherever it sits, even in an unreferenced $def', function () {
     expect(refused(j('{"$defs":{"unused":{"format":"uri"}}}'))->pointer)->toBe('#/$defs/unused/format');
     expect(refused(j('{"properties":{"a":{"items":{"maxLength":1}}}}'))->pointer)->toBe('#/properties/a/items/maxLength');
-    expect(refused(j('{"oneOf":[{"type":"string"},{"anyOf":[]}]}'))->pointer)->toBe('#/oneOf/1/anyOf');
+    expect(refused(j('{"oneOf":[{"type":"string"},{"contains":{}}]}'))->pointer)->toBe('#/oneOf/1/contains');
+    expect(refused(j('{"anyOf":[{"type":"string"},{"contains":{}}]}'))->pointer)->toBe('#/anyOf/1/contains');
     expect(refused(j('{"additionalProperties":{"x":1}}'))->pointer)->toBe('#/additionalProperties/x');
 });
 
@@ -161,10 +194,18 @@ dataset('malformed keyword values', [
     'additionalProperties is null' => ['{"additionalProperties":null}', '/additionalProperties'],
     'allOf is empty' => ['{"allOf":[]}', '/allOf'],
     'oneOf is not a list' => ['{"oneOf":{"a":{}}}', '/oneOf'],
+    'anyOf is empty' => ['{"anyOf":[]}', '/anyOf'],
+    'anyOf is not a list' => ['{"anyOf":{"a":{}}}', '/anyOf'],
+    'anyOf is a boolean' => ['{"anyOf":true}', '/anyOf'],
+    'an anyOf branch is not a schema' => ['{"anyOf":[{},5]}', '/anyOf/1'],
     'not is a number' => ['{"not":1}', '/not'],
     'enum is not a list' => ['{"enum":"a"}', '/enum'],
     'minimum is a string' => ['{"minimum":"1"}', '/minimum'],
     'maximum is a bool' => ['{"maximum":true}', '/maximum'],
+    'exclusiveMinimum is a string' => ['{"exclusiveMinimum":"1"}', '/exclusiveMinimum'],
+    'exclusiveMinimum is null' => ['{"exclusiveMinimum":null}', '/exclusiveMinimum'],
+    'exclusiveMaximum is a string' => ['{"exclusiveMaximum":"1"}', '/exclusiveMaximum'],
+    'exclusiveMaximum is a list' => ['{"exclusiveMaximum":[1]}', '/exclusiveMaximum'],
     'minLength is negative' => ['{"minLength":-1}', '/minLength'],
     'minLength is a fraction' => ['{"minLength":1.5}', '/minLength'],
     '$ref is not a string' => ['{"$ref":1}', '/$ref'],

@@ -18,6 +18,7 @@ final readonly class ValidationError
     /** Every code an error can carry. Closed: adding one is a minor release. */
     public const CODES = [
         'additional_property',
+        'any_of_none',
         'const_mismatch',
         'document_too_deep',
         'document_too_large',
@@ -30,6 +31,8 @@ final readonly class ValidationError
         'not_matched',
         'number_above_maximum',
         'number_below_minimum',
+        'number_not_above_exclusive_minimum',
+        'number_not_below_exclusive_maximum',
         'one_of_many',
         'one_of_none',
         'required_missing',

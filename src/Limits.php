@@ -28,7 +28,7 @@ final readonly class Limits
         public int $maxDocumentNodes = 100_000,
         /** Recursion while evaluating: every subschema entered, through $ref and the combinators. */
         public int $maxEvaluationDepth = 256,
-        /** Subschema evaluations per document, oneOf and not probes included. */
+        /** Subschema evaluations per document, anyOf, oneOf and not probes included. */
         public int $maxSteps = 1_000_000,
         /** Errors kept per document; the result says when it was cut. */
         public int $maxErrors = 100,

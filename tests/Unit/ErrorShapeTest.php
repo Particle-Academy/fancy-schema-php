@@ -8,6 +8,7 @@ use ParticleAcademy\FancySchema\ValidationError;
 test('every error code is in a closed, stable set', function () {
     expect(ValidationError::CODES)->toBe([
         'additional_property',
+        'any_of_none',
         'const_mismatch',
         'document_too_deep',
         'document_too_large',
@@ -20,6 +21,8 @@ test('every error code is in a closed, stable set', function () {
         'not_matched',
         'number_above_maximum',
         'number_below_minimum',
+        'number_not_above_exclusive_minimum',
+        'number_not_below_exclusive_maximum',
         'one_of_many',
         'one_of_none',
         'required_missing',
@@ -65,6 +68,7 @@ test('the message never echoes the document value', function () {
         ['{"const":"a"}', $secret],
         ['{"minLength":100}', $secret],
         ['{"not":{"type":"string"}}', $secret],
+        ['{"anyOf":[{"const":"a"}]}', $secret],
         ['{"additionalProperties":false}', (object) [$secret => 1]],
     ] as [$schema, $doc]) {
         $errors = FancySchema::validate(j($schema), $doc)->errors;

@@ -11,7 +11,7 @@ test('no third-party runtime dependency: only PHP and its own extensions', funct
     }
 });
 
-test('CI reads the corpus from the same fancy-schema tag the tests are pinned to', function () {
+test('CI reads the corpus from the same fancy-schema ref the tests are pinned to', function () {
     $ci = (string) file_get_contents(dirname(__DIR__, 2).'/.github/workflows/ci.yml');
     expect(preg_match('~repository: Particle-Academy/fancy-schema\s*\n\s*ref: (\S+)~', $ci, $m))->toBe(1, 'ci.yml no longer checks out fancy-schema');
     expect($m[1])->toBe(Corpus::PINNED_REF);

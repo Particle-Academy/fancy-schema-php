@@ -12,13 +12,13 @@ use ParticleAcademy\FancySchema\Tests\Support\Corpus;
  * documents, with verdicts from Python jsonschema 4.26.0 -- NOT from either of
  * our validators. Read from fancy-schema's own checkout (Support/Corpus.php).
  *
- * ## What 0.1 can and cannot assert against it
+ * ## What this package can and cannot assert against it
  *
- * The corpus schema needs two things outside the approved 0.1 scope: nine
+ * The corpus schema needs two things outside the approved scope: eight
  * keywords, and six $refs that point INSIDE a definition
- * ("#/$defs/securityCase/properties/id") where 0.1 resolves only
+ * ("#/$defs/securityCase/properties/id") where this resolves only
  * "#/$defs/<name>". A fail-closed validator therefore REFUSES it, and that
- * refusal is the one correct answer 0.1 can give: ignoring either would hand
+ * refusal is the one correct answer it can give: ignoring either would hand
  * back verdicts for a schema it never fully evaluated. So this file asserts:
  *
  *   1. the fixture is the shape we believe (a vacuity guard);
@@ -31,9 +31,8 @@ use ParticleAcademy\FancySchema\Tests\Support\Corpus;
  * that it cannot run yet.
  */
 
-/** The keywords the corpus needs that 0.1 does not implement. Sorted. */
+/** The keywords the corpus needs that this package does not implement. Sorted. */
 const CORPUS_UNSUPPORTED_KEYWORDS = [
-    'exclusiveMinimum',
     'if',
     'maxItems',
     'minItems',
@@ -75,7 +74,7 @@ test('the fixture is the shape this test believes it is', function () {
     expect($expect)->toContain(true)->toContain(false);
 });
 
-test('0.1 refuses the corpus schema, naming exactly the keywords and refs it lacks', function () {
+test('the corpus schema is refused, naming exactly the keywords and refs it lacks', function () {
     $c = Corpus::load();
     try {
         FancySchema::compile($c->schema);

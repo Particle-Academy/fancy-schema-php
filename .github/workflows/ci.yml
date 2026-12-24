@@ -108,14 +108,14 @@ jobs:
       - name: Install dependencies
         run: composer update --prefer-dist --no-interaction --no-progress
 
-      # fancy-schema's shared corpus, read in place at the TAG these tests pin
+      # fancy-schema's shared corpus, read in place at the ref these tests pin
       # (Corpus::PINNED_REF), never `main` and never copied here. Moving it is
       # a deliberate commit; PinTest fails if the two disagree.
       - name: Check out fancy-schema
         uses: actions/checkout@v7
         with:
           repository: Particle-Academy/fancy-schema
-          ref: v0.2.1
+          ref: b418249685b9d28abb76d66c7dca31eb6074c435
           path: .fancy-schema
           persist-credentials: false
 

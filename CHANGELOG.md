@@ -10,7 +10,38 @@ promising otherwise until 1.0.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-24
+
+Nothing to do on upgrade unless you match exhaustively on `ValidationError`
+codes (see Added). A schema that compiled under 0.1 compiles now and gives the
+same verdicts.
+
+### Added
+
+- **`anyOf`, `exclusiveMinimum` and `exclusiveMaximum`.** 0.1 refused a schema
+  that used them; now they are checked at compile time and evaluated. If you
+  rewrote a schema to avoid them, you can put them back.
+  - An empty `anyOf`, or one that is not a list of schemas, is refused at compile
+    time.
+  - Every `anyOf` branch tried counts against `maxSteps`. Running out makes the
+    document invalid, even where a later branch would have matched. If a
+    legitimate schema hits it, raise `maxSteps`.
+  - The draft-4 boolean form (`"exclusiveMinimum": true`) is refused at compile
+    time. Write the bound itself: `{"exclusiveMinimum": 5}`.
+  - The exclusive bounds compare an integer with a float exactly, including past
+    2^53.
+- **Three error codes:** `any_of_none`, `number_not_above_exclusive_minimum` and
+  `number_not_below_exclusive_maximum`. Only a schema using the new keywords can
+  produce them. If you `match` on every code without a `default`, add them.
+- **A keyword starting with `x-` is accepted as an annotation, and is NEVER
+  enforced.** 0.1 refused it. If you relied on that refusal to catch `x-` keys,
+  check for them yourself. Every other unknown keyword is still refused, so a
+  misspelt assertion cannot pass silently.
+
 ### Changed
+
+- **Tests:** the new keywords run against cases shared with the JS package, read
+  from its repository. Nothing to do.
 
 - **Docs:** the README and `AGENTS.md` say this package is on the Fancy MCP catalog server, which it is. No code changed; nothing to do.
 
