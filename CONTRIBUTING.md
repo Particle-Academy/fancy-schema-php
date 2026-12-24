@@ -52,7 +52,7 @@ envelope's `RULES.md`.
 ```bash
 composer update
 vendor/bin/pest             # ported JS cases, fail-closed, hostile, corpus
-php tests/sabotage.php      # 57 mutations, every one must be CAUGHT
+php tests/sabotage.php      # 71 mutations, every one must be CAUGHT
 ```
 
 - **The shared fixtures are read in place** from a fancy-schema checkout:

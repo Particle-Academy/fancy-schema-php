@@ -115,7 +115,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: Particle-Academy/fancy-schema
-          ref: b418249685b9d28abb76d66c7dca31eb6074c435
+          ref: d6a228f327a6200cf16e86740db6b72c78faa617
           path: .fancy-schema
           persist-credentials: false
 

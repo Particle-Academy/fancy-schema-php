@@ -19,7 +19,11 @@ use ParticleAcademy\FancySchema\Tests\Support\Corpus;
  * The only rows this package is allowed to answer differently. Pinned here, so
  * a new difference cannot be excused by editing the fixture alone.
  */
-const PHP_KNOWN_DIFFERENCES = ['xmax-past-2p63-under'];
+const PHP_KNOWN_DIFFERENCES = [
+    'xmax-past-2p63-under',
+    'const-past-2p63-same',
+    'const-past-2p63-neighbour-under-not',
+];
 
 test('the shared keyword cases hold what this suite believes they hold', function () {
     $cases = Corpus::keywordCases();

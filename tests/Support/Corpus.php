@@ -16,7 +16,7 @@ use RuntimeException;
 final class Corpus
 {
     /** The fancy-schema tag or full commit SHA CI reads the fixtures from, never a branch. Move with ci.yml. */
-    public const PINNED_REF = 'b418249685b9d28abb76d66c7dca31eb6074c435';
+    public const PINNED_REF = 'd6a228f327a6200cf16e86740db6b72c78faa617';
 
     public const RELATIVE_PATH = 'test/fixtures/prism-corpus.json';
 

@@ -23,6 +23,7 @@ test('every error code is in a closed, stable set', function () {
         'number_below_minimum',
         'number_not_above_exclusive_minimum',
         'number_not_below_exclusive_maximum',
+        'number_not_exact',
         'one_of_many',
         'one_of_none',
         'required_missing',

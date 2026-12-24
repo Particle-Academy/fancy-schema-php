@@ -76,12 +76,19 @@ Every `ValidationError` carries the JS shape (`instancePath`, `schemaPath`,
 `type_mismatch` · `required_missing` · `additional_property` · `enum_mismatch` ·
 `const_mismatch` · `string_too_short` · `number_below_minimum` ·
 `number_above_maximum` · `number_not_above_exclusive_minimum` ·
-`number_not_below_exclusive_maximum` · `any_of_none` · `one_of_none` · `one_of_many` · `not_matched` ·
+`number_not_below_exclusive_maximum` · `any_of_none` · `one_of_none` · `one_of_many` ·
+`not_matched` · `number_not_exact` ·
 `false_schema` · and, for limits and input: `document_too_deep` ·
 `document_too_large` · `max_depth_exceeded` · `evaluation_budget_exceeded` ·
 `not_json_value` · `invalid_json`.
 
 Match on `code`. A `message` never repeats a document value.
+
+`number_not_exact` means "cannot tell". PHP integers are exact, but past 2^53 one
+float stands for several numbers, and `json_decode` reads an integer past 2^63 as a
+float. When such a float equals a bound, a `const` or an `enum` value, the two may
+have been written differently, so the document is invalid. Carry larger numbers as
+strings.
 
 ## Limits
 
@@ -110,10 +117,10 @@ before 0.1 (that check is not in CI). The JS package's in-scope tests are ported
 case for case. The keywords added in 0.2 have shared cases, with answers written
 by hand from the specification, that both suites run.
 
-The two differ in two ways. The JS package has no compile step, so it does not
-refuse a malformed or unknown keyword. And JavaScript rounds integers past 2^53,
-so there the JS package can call a value equal to an exclusive bound it is above
-or below; this one compares exactly, up to `PHP_INT_MAX`.
+The two differ in two ways. The JS package ignores a keyword it does not know,
+where this one refuses the schema. And JavaScript rounds integers past 2^53, so
+there the JS package calls two equal ones undecidable (`number_not_exact`); this
+one compares integers exactly, up to `PHP_INT_MAX`.
 
 The shared fixtures are read from a fancy-schema checkout by this package's
 suite, never copied. Its larger corpus uses keywords this package does not

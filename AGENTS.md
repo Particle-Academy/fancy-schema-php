@@ -54,6 +54,10 @@ Compile once and reuse the `CompiledSchema` for many documents.
 - **`exclusiveMinimum` / `exclusiveMaximum` are numbers.** The draft-4 boolean
   form throws (`invalid_keyword_value`). Write `{"exclusiveMinimum": 5}`, not
   `{"minimum": 5, "exclusiveMinimum": true}`.
+- **A number past 2^63 cannot be compared for equality.** `json_decode` rounds it to
+  a float, so a document number equal to a bound, `const` or `enum` value there is
+  invalid (`number_not_exact`). The same holds for any float at or past 2^53.
+  Integers up to 2^63 are exact. Carry larger numbers as strings.
 - **`anyOf` must not be empty**, and each branch tried spends `maxSteps`. When the
   budget runs out the document is invalid (`evaluation_budget_exceeded`), even if
   a later branch would have matched.

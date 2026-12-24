@@ -96,18 +96,30 @@ final class Evaluation
         if (array_key_exists('enum', $s)) {
             $found = false;
             foreach ($s['enum'] as $candidate) {
-                if (self::equal($candidate, $value)) {
-                    $found = true;
+                $same = self::equal($candidate, $value);
+                if ($same !== false) {
+                    $found = $same;
+                }
+                if ($same === true) {
                     break;
                 }
             }
-            if (! $found) {
+            if ($found === null) {
+                $this->notExact('enum', $ip, $sp);
+            }
+            if ($found === false) {
                 $this->error('enum_mismatch', 'enum', $ip, $sp.'/enum', 'value is not one of the '.count($s['enum']).' allowed');
             }
         }
 
-        if (array_key_exists('const', $s) && ! self::equal($s['const'], $value)) {
-            $this->error('const_mismatch', 'const', $ip, $sp.'/const', 'value does not equal the required constant');
+        if (array_key_exists('const', $s)) {
+            $same = self::equal($s['const'], $value);
+            if ($same === null) {
+                $this->notExact('const', $ip, $sp);
+            }
+            if ($same === false) {
+                $this->error('const_mismatch', 'const', $ip, $sp.'/const', 'value does not equal the required constant');
+            }
         }
 
         if ($kind === 'string' && array_key_exists('minLength', $s)) {
@@ -119,16 +131,16 @@ final class Evaluation
         }
 
         if ($kind === 'number' || $kind === 'integer') {
-            if (array_key_exists('minimum', $s) && $value < $s['minimum']) {
+            if (array_key_exists('minimum', $s) && $this->against('minimum', $value, $s, $ip, $sp) < 0) {
                 $this->error('number_below_minimum', 'minimum', $ip, $sp.'/minimum', 'less than '.self::num($s['minimum']));
             }
-            if (array_key_exists('maximum', $s) && $value > $s['maximum']) {
+            if (array_key_exists('maximum', $s) && $this->against('maximum', $value, $s, $ip, $sp) > 0) {
                 $this->error('number_above_maximum', 'maximum', $ip, $sp.'/maximum', 'greater than '.self::num($s['maximum']));
             }
-            if (array_key_exists('exclusiveMinimum', $s) && self::compare($value, $s['exclusiveMinimum']) <= 0) {
+            if (array_key_exists('exclusiveMinimum', $s) && $this->against('exclusiveMinimum', $value, $s, $ip, $sp) <= 0) {
                 $this->error('number_not_above_exclusive_minimum', 'exclusiveMinimum', $ip, $sp.'/exclusiveMinimum', 'not greater than '.self::num($s['exclusiveMinimum']));
             }
-            if (array_key_exists('exclusiveMaximum', $s) && self::compare($value, $s['exclusiveMaximum']) >= 0) {
+            if (array_key_exists('exclusiveMaximum', $s) && $this->against('exclusiveMaximum', $value, $s, $ip, $sp) >= 0) {
                 $this->error('number_not_below_exclusive_maximum', 'exclusiveMaximum', $ip, $sp.'/exclusiveMaximum', 'not less than '.self::num($s['exclusiveMaximum']));
             }
         }
@@ -240,6 +252,43 @@ final class Evaluation
         }
     }
 
+    /**
+     * The document's number against a bound: below 0, 0 or above 0.
+     *
+     * @param  array<array-key, mixed>  $s
+     */
+    private function against(string $keyword, int|float $value, array $s, string $ip, string $sp): int
+    {
+        $order = self::compare($value, $s[$keyword]);
+        if ($order === 0 && (self::mayBeRounded($value) || self::mayBeRounded($s[$keyword]))) {
+            $this->notExact($keyword, $ip, $sp);
+        }
+
+        return $order;
+    }
+
+    private function notExact(string $keyword, string $ip, string $sp): never
+    {
+        throw new StopEvaluation(new ValidationError(
+            'number_not_exact',
+            $keyword,
+            $ip,
+            $sp.'/'.$keyword,
+            'cannot be decided: a float past 2^53 may already have been rounded when the JSON was parsed',
+        ));
+    }
+
+    /**
+     * An int is exact. Past 2^53 one float stands for several numbers, and
+     * json_decode turns an integer past 2^63 into one. Rounding keeps order, so
+     * two that differ still compare correctly; two that are equal may have been
+     * written as different numbers.
+     */
+    private static function mayBeRounded(int|float $n): bool
+    {
+        return is_float($n) && abs($n) >= 9007199254740992.0;
+    }
+
     private static function typeOf(mixed $v): string
     {
         return match (true) {
@@ -254,37 +303,50 @@ final class Evaluation
         };
     }
 
-    /** Structural equality for const and enum. Key order is not significant; 1 equals 1.0. */
-    private static function equal(mixed $a, mixed $b): bool
+    /**
+     * Structural equality for const and enum. Key order is not significant; 1
+     * equals 1.0. Null when all that is in doubt is a number that may have been
+     * rounded.
+     */
+    private static function equal(mixed $a, mixed $b): ?bool
     {
         $numA = is_int($a) || is_float($a);
         $numB = is_int($b) || is_float($b);
         if ($numA || $numB) {
-            return $numA && $numB && $a == $b;
+            if (! $numA || ! $numB || self::compare($a, $b) !== 0) {
+                return false;
+            }
+
+            return self::mayBeRounded($a) || self::mayBeRounded($b) ? null : true;
         }
+        $result = true;
         if (is_array($a) || is_array($b)) {
             if (! is_array($a) || ! is_array($b) || count($a) !== count($b)) {
                 return false;
             }
             foreach ($a as $i => $x) {
-                if (! self::equal($x, $b[$i])) {
+                $same = self::equal($x, $b[$i]);
+                if ($same === false) {
                     return false;
                 }
+                $result = $same === null ? null : $result;
             }
 
-            return true;
+            return $result;
         }
         if ($a instanceof JsonObject || $b instanceof JsonObject) {
             if (! $a instanceof JsonObject || ! $b instanceof JsonObject || count($a->props) !== count($b->props)) {
                 return false;
             }
             foreach ($a->props as $k => $x) {
-                if (! $b->has((string) $k) || ! self::equal($x, $b->props[$k])) {
+                $same = $b->has((string) $k) ? self::equal($x, $b->props[$k]) : false;
+                if ($same === false) {
                     return false;
                 }
+                $result = $same === null ? null : $result;
             }
 
-            return true;
+            return $result;
         }
 
         return $a === $b;
@@ -293,7 +355,7 @@ final class Evaluation
     /**
      * -1, 0 or 1, exact for an int against a float. PHP's own operators cast
      * the int to a float first, which past 2^53 calls two different numbers
-     * equal, and an exclusive bound turns on exactly that.
+     * equal, and a bound or a constant turns on exactly that.
      */
     private static function compare(int|float $a, int|float $b): int
     {

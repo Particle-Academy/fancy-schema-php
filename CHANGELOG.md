@@ -10,6 +10,23 @@ promising otherwise until 1.0.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-24
+
+### Fixed
+
+- **BREAKING: `minimum`, `maximum`, `const` and `enum` accepted numbers past 2^53
+  that break them.** They compared an integer with a float after rounding the
+  integer, so `{"maximum": 9007199254740992.0}` accepted 9007199254740993. They
+  compare exactly now, as the exclusive bounds already did.
+- **BREAKING: two equal floats at or past 2^53 no longer count as known to be
+  equal.** `json_decode` turns an integer past 2^63 into a float, so
+  `{"const": 18446744073709551615}` accepted 18446744073709551616. When a number
+  equals a bound, `const` or `enum` value and either is such a float, the document
+  is invalid, with the new code `number_not_exact`, inside `not` and `anyOf` too.
+  Integers up to 2^63 are exact and are not affected. **What to do:** carry larger
+  numbers as strings, and add the code if you `match` on every code without a
+  `default`.
+
 ## [0.2.0] - 2026-12-24
 
 Nothing to do on upgrade unless you match exhaustively on `ValidationError`
